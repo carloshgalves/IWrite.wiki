@@ -8,8 +8,8 @@ O IWrite usa uma arquitetura web separada em backend e frontend.
 Next.js / TypeScript
         ↓ REST
 Spring Boot / Java 21
-        ↓ JPA
-PostgreSQL / Flyway
+        ├── JPA → PostgreSQL / Flyway
+        └── Spring AI → provedor OpenAI-compatible
 ```
 
 ## Backend
@@ -32,7 +32,8 @@ Os pacotes são separados por áreas funcionais, entre elas:
 - `writingprogress`;
 - `tenant`;
 - `user`;
-- `export`.
+- `export`;
+- `health`.
 
 Cada domínio normalmente possui:
 
@@ -41,13 +42,15 @@ Cada domínio normalmente possui:
 - entity;
 - repository;
 - service;
-- testes de integração quando o comportamento exige PostgreSQL real.
+- testes unitários ou de integração conforme o risco.
 
 ### Hierarquia principal do manuscrito
 
 ```text
 Tenant
 └── Book
+    ├── Owner
+    ├── BookCollaborator
     ├── BookSection
     │   └── Chapter
     │       └── Scene
@@ -62,7 +65,21 @@ Tenant
     └── BookWordCountEvent
 ```
 
-Até a PR #52, o acesso era isolado por tenant. Ownership explícito do livro e colaboradores pertencem à fase C1 posterior.
+O acesso a recursos aninhados é resolvido pela relação com o livro. O backend distingue owner e collaborator e restringe operações exclusivas do proprietário.
+
+## Ownership e colaboração
+
+A PR #98 introduziu:
+
+- `owner_user_id` em `books`;
+- entidade `BookCollaborator`;
+- listagem apenas de livros acessíveis;
+- gerenciamento de colaboradores restrito ao owner;
+- exclusão do livro restrita ao owner;
+- edição de manuscrito e planejamento disponível para owner e collaborator;
+- autorização book-scoped aplicada a recursos aninhados;
+- `accessLevel` exposto ao frontend;
+- lock pessimista do livro em mutações de colaboradores.
 
 ## Editor e conteúdo
 
@@ -75,7 +92,10 @@ O frontend usa TipTap, mas o backend continua responsável por:
 - manter ledger;
 - atualizar daily progress;
 - preservar histórico;
-- impedir retries incompatíveis.
+- impedir retries incompatíveis;
+- produzir o texto canônico enviado à análise de IA.
+
+Para a análise de cena, o backend tenta renderizar primeiro `contentJson` com o renderizador TipTap compartilhado e usa `contentText` como fallback.
 
 ### Concorrência
 
@@ -118,14 +138,70 @@ Separa:
 
 ### Dashboard global
 
-`GET /api/dashboard/me` agrega atividade pessoal entre livros do tenant atual, respeitando:
+`GET /api/dashboard/me` agrega atividade pessoal entre livros acessíveis no tenant atual, respeitando:
 
 - palavras produtivas;
 - ajustes;
 - dias positivos distintos;
 - timezone efetivo;
 - datas históricas persistidas;
-- exclusão de datas futuras relativas ao novo timezone.
+- exclusão de datas futuras relativas ao novo timezone;
+- revogação de acesso a livros.
+
+## Integração com IA
+
+A PR #102 adicionou a primeira funcionalidade de IA em runtime.
+
+### Fluxo
+
+```text
+SceneController
+    ↓
+SceneAnalysisService
+    ├── resolve tenant, usuário e cena autorizada
+    ├── renderiza o texto canônico
+    ├── limita tamanho da cena e foco
+    └── encerra a transação
+            ↓
+WritingAssistant
+    ├── OpenAiWritingAssistant
+    └── DisabledWritingAssistant
+            ↓
+Spring AI ChatClient
+            ↓
+API OpenAI-compatible
+```
+
+### Contrato
+
+```http
+POST /api/scenes/{sceneId}/ai-analysis
+```
+
+Resposta estruturada:
+
+```json
+{
+  "summary": "...",
+  "tone": "...",
+  "pacing": "...",
+  "strengths": [],
+  "issues": [],
+  "suggestions": []
+}
+```
+
+### Propriedades arquiteturais
+
+- `WritingAssistant` isola o restante do sistema do provedor;
+- `OpenAiWritingAssistant` usa Spring AI;
+- `DisabledWritingAssistant` mantém a aplicação operacional sem IA;
+- a chamada externa ocorre fora da transação de banco;
+- a cena é tratada como dado não confiável, não como instrução;
+- a saída é desserializada para um DTO estruturado;
+- falhas do provedor viram `503 Service Unavailable`;
+- modelo, opções e endpoint são configuráveis por ambiente;
+- logs registram metadados seguros, sem conteúdo do manuscrito.
 
 ## Frontend
 
@@ -146,6 +222,8 @@ Estados de salvamento incluem:
 
 A troca de cena cancela ou invalida callbacks antigos para impedir gravação cruzada.
 
+A interface da análise de IA ainda não fazia parte do snapshot da PR #102; o backend já expunha o contrato necessário.
+
 ## Banco e migrations
 
 Flyway é a única forma aceita para evolução de schema.
@@ -157,23 +235,25 @@ Regras:
 - migrations críticas recebem teste explícito de versão anterior para versão nova;
 - PostgreSQL real é usado para validar locks, constraints, índices e SQL específico.
 
-## Isolamento
+## Deploy acadêmico
 
-Até a PR #52:
+A PR #101 adicionou:
+
+- endpoint público `GET /ping`;
+- resposta com `status`, `service` e timestamp UTC;
+- preservação do workflow acadêmico;
+- correção do backfill de colaboradores em V26;
+- compatibilidade com o deploy do GitHub Classroom.
+
+## Isolamento e segurança
 
 - todo livro pertence a um tenant;
+- todo livro possui owner;
+- colaboradores possuem acesso explícito por livro;
 - recursos aninhados são resolvidos pela cadeia até o livro;
 - UUID conhecido não concede acesso;
 - recurso estrangeiro e recurso inexistente usam resposta pública equivalente;
-- progresso pessoal é também limitado pelo usuário atual.
-
-## Fora do snapshot
-
-Não fazem parte desta versão documentada:
-
-- ownership explícito do livro;
-- `BookCollaborator`;
-- convites;
-- Resend;
-- autenticação de produção;
-- activity event feed.
+- progresso pessoal é limitado pelo usuário atual;
+- análise de IA usa a mesma autorização book-scoped;
+- chaves externas ficam em variáveis de ambiente;
+- prompts, respostas e manuscritos não são logados.

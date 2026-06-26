@@ -1,15 +1,15 @@
 # IWrite
 
-O IWrite é uma aplicação web para planejamento, organização e escrita de livros. O projeto combina um backend Spring Boot com um frontend Next.js e evoluiu de um editor estruturado de manuscritos para uma plataforma com planejamento narrativo, histórico de cenas, notebook, metas e métricas pessoais de escrita.
+O IWrite é uma aplicação web para planejamento, organização e escrita de livros. O projeto combina um backend Spring Boot com um frontend Next.js e evoluiu de um editor estruturado de manuscritos para uma plataforma com planejamento narrativo, histórico de cenas, notebook, metas, métricas pessoais de escrita, colaboração por livro e integração opcional com IA.
 
 ## Estado documentado
 
-Este snapshot cobre o projeto até a PR #52, mergeada em 25 de junho de 2026.
+Este snapshot cobre o projeto até a PR #102, mergeada em 25 de junho de 2026.
 
 Nesse ponto, o sistema já possuía:
 
 - livros, seções, capítulos e cenas;
-- editor TipTap com autosave e controle de troca de cena;
+- editor TipTap com autosave e controle seguro de troca de cena;
 - personagens, locais, itens e planejamento de cenas;
 - outline, storyboard, kanban e seleção de cena por URL;
 - exportação Markdown e DOCX;
@@ -19,8 +19,10 @@ Nesse ponto, o sistema já possuía:
 - dashboard do livro e dashboard global do usuário;
 - streaks e progresso de escrita por usuário;
 - fundação multi-tenant e isolamento por tenant;
+- ownership explícito de livros e colaboração por livro;
 - ledger de contagem de palavras com idempotência, fingerprint, locking e rollback;
-- semântica separada entre progresso do manuscrito, progresso pessoal e contribuição registrada.
+- deploy acadêmico com health check público;
+- análise opcional de cenas por IA com saída estruturada e sem alteração automática do manuscrito.
 
 ## Stack principal
 
@@ -29,6 +31,7 @@ Nesse ponto, o sistema já possuía:
 - Java 21
 - Spring Boot 3
 - Spring Data JPA / Hibernate
+- Spring AI
 - PostgreSQL
 - Flyway
 - Maven Wrapper
@@ -41,12 +44,47 @@ Nesse ponto, o sistema já possuía:
 - TanStack Query
 - TipTap
 - Vitest
+- Playwright
 
-### Infraestrutura local
+### Infraestrutura
 
 - Docker Compose
 - PostgreSQL em container
-- backend e frontend executados separadamente durante o desenvolvimento
+- GitHub Actions
+- GitHub Container Registry
+- deploy acadêmico automatizado
+- API externa compatível com OpenAI, validada com Gemini
+
+## Funcionalidade de IA
+
+A primeira funcionalidade de IA em runtime foi entregue na PR #102.
+
+Ela expõe:
+
+```http
+POST /api/scenes/{sceneId}/ai-analysis
+```
+
+A análise é opcional, somente leitura e retorna:
+
+- resumo;
+- tom;
+- ritmo;
+- pontos fortes;
+- problemas encontrados;
+- sugestões.
+
+A IA fica isolada atrás da interface `WritingAssistant`, aceita provedores OpenAI-compatible por configuração, não persiste respostas e não altera a cena.
+
+## Qualidade atual
+
+- 359 testes backend aprovados;
+- 90,3% de cobertura de linhas;
+- 74,43% de cobertura de branches;
+- build de produção aprovado;
+- smoke test real com Gemini;
+- smoke test real do endpoint de análise;
+- revisão de segurança, transação, configuração de modelo e injeção de dependência.
 
 ## Princípios atuais
 
@@ -54,7 +92,10 @@ Nesse ponto, o sistema já possuía:
 - Datas históricas de progresso são preservadas como registradas.
 - Métricas produtivas não devem ser confundidas com alterações líquidas no manuscrito.
 - Recursos de outro tenant devem ser indistinguíveis de recursos inexistentes.
+- Ownership do livro e colaboração são validados no backend.
 - Migrations antigas não são editadas; mudanças entram em novas versões Flyway.
+- Chamadas externas não devem manter transações de banco abertas.
+- Conteúdo do manuscrito, prompts, respostas e credenciais não são registrados em logs operacionais.
 - Mudanças de alto risco são validadas por testes focados, suíte completa, auditoria e review de PR.
 
 ## Navegação
@@ -66,6 +107,11 @@ Nesse ponto, o sistema já possuía:
 - [Migrations e evolução do banco](Database-Migrations.md)
 - [Qualidade, testes e processo de revisão](Quality-and-Review.md)
 
-## Limite desta versão
+## Próximos passos
 
-Book ownership explícito, colaboradores, convites e Resend ainda não estavam mergeados no estado documentado. Esses assuntos pertencem às fases C1 e C2.
+Os próximos incrementos relacionados à IA são:
+
+- interface frontend para disparar e exibir a análise;
+- auditoria persistida de chamadas LLM com tokens, trace ID e política de retenção;
+- rate limiting e controle de custo;
+- análise de consistência do livro com contexto e RAG.

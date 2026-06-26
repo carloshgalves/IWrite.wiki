@@ -1,6 +1,6 @@
 # Decisões arquiteturais
 
-Este documento registra decisões consolidadas até a PR #52.
+Este documento registra decisões consolidadas até a PR #102.
 
 ## ADR-001 — Backend como fonte de verdade para word count
 
@@ -102,13 +102,95 @@ Não basta inspecionar o schema já migrado pelo Spring. O teste deve:
 
 Timezone, saldo líquido, stale state, idempotência e isolamento já produziram bugs que passavam em verificações superficiais.
 
-**Processo adotado:** uma auditoria pré-commit, correções em lote, um review geral da PR e no máximo um re-review focado quando a correção altera produção.
+**Processo adotado:** auditoria pré-commit, correções em lote, review geral da PR e re-review focado quando a correção altera produção.
+
+## ADR-016 — Ownership explícito de livro e colaboração book-scoped
+
+Cada livro possui um owner. Colaboradores são registrados explicitamente por livro.
+
+**Regras:**
+
+- owner e collaborator podem acessar o manuscrito conforme o contrato da fase C1;
+- gerenciamento de colaboradores e exclusão do livro são operações exclusivas do owner;
+- autorização de recursos aninhados sempre resolve o livro persistido;
+- revogação de acesso remove o livro das consultas e dashboards do usuário.
+
+**Motivo:** tenant membership não é suficiente para representar acesso a cada livro.
+
+## ADR-017 — Lock pessimista para mutações de colaboradores
+
+Inclusão e remoção de colaboradores bloqueiam o livro pertencente ao owner.
+
+**Motivo:** serializar mutações concorrentes e impedir decisões baseadas em estado desatualizado.
+
+## ADR-018 — LLM isolado atrás de interface
+
+Toda análise de cena depende de `WritingAssistant`, não diretamente de um SDK ou formato de provedor.
+
+Implementações atuais:
+
+- `OpenAiWritingAssistant`;
+- `DisabledWritingAssistant`.
+
+**Motivo:** permitir desativar IA e trocar endpoint/modelo OpenAI-compatible sem alterar controller ou regra de domínio.
+
+## ADR-019 — Análise de IA é opcional, somente leitura e estruturada
+
+A análise não modifica nem persiste a cena. Ela retorna um DTO com resumo, tom, ritmo, pontos fortes, problemas e sugestões.
+
+**Motivo:** manter human-in-the-loop e impedir edição silenciosa do manuscrito.
+
+## ADR-020 — Chamadas externas não mantêm transações de banco abertas
+
+A transação cobre apenas:
+
+- resolução do usuário e tenant;
+- autorização da cena;
+- renderização e preparação do prompt.
+
+A chamada ao provedor acontece depois que a transação termina.
+
+**Motivo:** não manter conexão do pool ocupada durante latência externa imprevisível.
+
+## ADR-021 — Texto canônico da cena vem do TipTap JSON
+
+Para análise de IA, o backend renderiza `contentJson` com o mesmo mecanismo canônico usado em exportações e usa `contentText` apenas como fallback.
+
+**Motivo:** evitar analisar texto stale ou divergente do conteúdo estruturado.
+
+## ADR-022 — Opções de geração são explícitas e compatíveis com o tipo de modelo
+
+O sistema não força `temperature`, `maxTokens` ou `maxCompletionTokens` globalmente.
+
+- modelos comuns podem usar `OPENAI_MAX_TOKENS`;
+- modelos de raciocínio podem usar `OPENAI_MAX_COMPLETION_TOKENS`;
+- os dois limites são mutuamente exclusivos;
+- `reasoningEffort` é opcional;
+- defaults incompatíveis do Spring AI são sanitizados.
+
+**Motivo:** preservar compatibilidade entre Gemini/OpenAI-compatible e modelos de raciocínio.
+
+## ADR-023 — Logs de IA priorizam rastreabilidade sem expor manuscritos
+
+Os logs registram modelo, latência, resultado e categoria segura de falha.
+
+Não registram:
+
+- chave da API;
+- conteúdo integral da cena;
+- prompt;
+- resposta do modelo;
+- corpo bruto de erro do provedor.
+
+**Motivo:** observabilidade sem vazamento de conteúdo autoral ou segredos.
 
 ## Decisões futuras ainda abertas
 
-- ownership explícito do livro;
-- modelo de colaboração;
-- convite por e-mail;
-- criação/entrada de usuários em tenants;
-- activity events gerais;
-- autenticação de produção.
+- auditoria persistida de chamadas LLM com trace ID e tokens;
+- custo estimado e retenção de registros LLM;
+- rate limiting e orçamento por usuário/tenant;
+- interface frontend da análise de cenas;
+- convites por e-mail;
+- autenticação de produção;
+- papéis Editor/Reviewer/Reader;
+- RAG para consistência de livro.

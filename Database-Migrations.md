@@ -1,6 +1,6 @@
 # Migrations e evolução do banco
 
-O IWrite usa Flyway e PostgreSQL. Este documento representa o schema até V24.
+O IWrite usa Flyway e PostgreSQL. Este documento representa o schema até V26.
 
 ## Regras
 
@@ -8,7 +8,8 @@ O IWrite usa Flyway e PostgreSQL. Este documento representa o schema até V24.
 - cada mudança recebe uma nova versão;
 - alterações de ownership seguem nullable → backfill → `NOT NULL` → constraints;
 - SQL dependente de PostgreSQL é testado em PostgreSQL real;
-- migrations de alto risco recebem teste explícito da versão anterior para a nova.
+- migrations de alto risco recebem teste explícito da versão anterior para a nova;
+- correções em dados legados entram em uma nova migration, mesmo quando a migration anterior foi recém-criada.
 
 ## Linha evolutiva
 
@@ -32,7 +33,7 @@ Migrations intermediárias acompanharam a evolução de:
 - metas e dashboard;
 - estruturas auxiliares do editor e exportação.
 
-A documentação histórica dessas versões é tratada como evolução incremental; os arquivos SQL continuam sendo a fonte exata de cada coluna e constraint.
+Os arquivos SQL continuam sendo a fonte exata de cada coluna e constraint.
 
 ### V15 — daily writing progress
 
@@ -99,12 +100,41 @@ Objetivos:
 
 A constraint única de progresso por usuário, livro e data foi preservada.
 
-## Estado no fim da PR #52
+### V25 — ownership de livro e colaboradores
 
-- migration head: V24;
+A fase C1 introduziu:
+
+- `books.owner_user_id`;
+- backfill do owner para livros legados;
+- tabela `book_collaborators`;
+- referência ao tenant, livro, usuário e ator que incluiu o colaborador;
+- unicidade por `book_id + user_id`;
+- índices para consultas de acesso.
+
+A migration estrutural permaneceu imutável depois de publicada.
+
+### V26 — backfill legado de colaboradores
+
+O backfill de colaboradores legados foi movido para V26, preservando a imutabilidade de V25.
+
+Características:
+
+- IDs determinísticos derivados por hash;
+- associação de membros legados aos livros do tenant;
+- exclusão do próprio owner;
+- `ON CONFLICT (book_id, user_id) DO NOTHING`;
+- aplicação segura sobre bancos já migrados para V25.
+
+A correção foi validada em banco existente e integrou a PR #101.
+
+## Estado no fim da PR #102
+
+- migration head: V26;
 - dados históricos de progresso preservados;
 - tenant isolation aplicada aos domínios principais;
-- Book ownership explícito e `book_collaborators` ainda não existiam.
+- ownership explícito de livro ativo;
+- colaboração por livro ativa;
+- nenhuma migration foi necessária para a análise de IA, pois a primeira versão não persiste prompts nem respostas.
 
 ## Checklist para nova migration
 

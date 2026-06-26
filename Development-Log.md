@@ -145,6 +145,111 @@ Recursos inacessíveis e inexistentes passaram a usar semântica equivalente de 
 - build frontend aprovado;
 - `git diff --check` aprovado.
 
-## Próxima entrada
+## 25 de junho de 2026 — colaboração, deploy acadêmico e IA
 
-A próxima atualização deve ocorrer após o merge da fase C1. Ela deverá registrar ownership explícito de livros, colaboradores, nova autorização e os findings encontrados na auditoria/review.
+### PR #98 — C1: ownership explícito e colaboração por livro
+
+A fase C1 consolidou autorização book-scoped:
+
+- `owner_user_id` em livros;
+- entidade `BookCollaborator`;
+- backfill de ownership;
+- constraints e índices tenant-safe;
+- listagem apenas de livros acessíveis;
+- gerenciamento de colaboradores exclusivo do owner;
+- exclusão de livro exclusiva do owner;
+- edição de manuscrito, metadados, planejamento, notebook e export disponível a owner e collaborator;
+- autorização aplicada a recursos aninhados;
+- `accessLevel` exposto ao frontend;
+- ações exclusivas de owner ocultadas para colaboradores;
+- lock pessimista em mutações de colaboradores.
+
+#### Findings resolvidos
+
+- mutações de colaboradores precisavam serializar no livro do owner;
+- dashboards globais precisavam respeitar revogação de acesso;
+- autorização de `SceneVersion` precisava usar o livro real da cena persistida;
+- edição de metadados por collaborator foi mantida como decisão explícita de C1.
+
+#### Validação
+
+- 324 testes backend;
+- zero failures e zero errors;
+- frontend já validado para o contrato de C1.
+
+### PR #101 — prontidão para deploy acadêmico
+
+- V25 foi restaurada como migration imutável;
+- o backfill legado de colaboradores foi movido para V26;
+- endpoint público `GET /ping`;
+- contrato com `status`, `service` e timestamp UTC;
+- workflow acadêmico preservado;
+- banco existente migrado com sucesso para V26;
+- container backend validado na porta 8085.
+
+#### Validação
+
+- 327 testes;
+- zero failures;
+- zero errors;
+- `/ping` validado localmente.
+
+### PR #102 — análise assistida de cena com IA
+
+Foi entregue a primeira funcionalidade de IA em runtime do IWrite.
+
+#### Escopo funcional
+
+- endpoint `POST /api/scenes/{sceneId}/ai-analysis`;
+- foco opcional de análise;
+- resposta com resumo, tom, ritmo, pontos fortes, problemas e sugestões;
+- análise somente leitura;
+- nenhuma persistência ou alteração automática da cena;
+- limite de 12.000 caracteres para o texto;
+- limite de 300 caracteres para o foco.
+
+#### Arquitetura
+
+- interface `WritingAssistant`;
+- adapter `OpenAiWritingAssistant`;
+- fallback `DisabledWritingAssistant`;
+- Spring AI 1.0.9;
+- compatibilidade com endpoints OpenAI-compatible;
+- configuração por variáveis de ambiente;
+- renderização canônica do TipTap JSON antes do fallback para `contentText`;
+- chamada externa fora da transação de banco;
+- erros seguros em `503 Service Unavailable`.
+
+#### Segurança e observabilidade
+
+- cena tratada como dado não confiável;
+- instruções do manuscrito não podem substituir o system prompt;
+- nenhum manuscrito, prompt, resposta ou segredo é logado;
+- logs registram modelo, latência, resultado e categoria segura de falha;
+- chaves permanecem fora do repositório.
+
+#### Findings encontrados nos reviews
+
+1. default inseguro de base URL poderia enviar chave/dados ao proxy errado;
+2. chamada externa estava dentro de transação read-only;
+3. path hardcoded quebrava o endpoint padrão da OpenAI;
+4. análise usava apenas `contentText` em vez do renderizador TipTap canônico;
+5. `temperature` e limites de token incompatíveis quebravam modelos de raciocínio;
+6. múltiplos construtores causavam falha de criação do bean Spring;
+7. teste de IA desabilitada herdava variáveis do terminal e podia ficar falso-verde.
+
+Todos os findings foram corrigidos antes do merge.
+
+#### Validação final
+
+- 359 testes backend;
+- zero failures;
+- zero errors;
+- build Maven aprovado;
+- smoke test direto do Gemini aprovado;
+- smoke test real do endpoint aprovado;
+- cobertura de linhas: 90,3%;
+- cobertura de branches: 74,43%;
+- `git diff --check` aprovado.
+
+A PR #102 entrega parte da Issue #60 e se relaciona à Issue #59. A interface frontend e a auditoria persistida de tokens/trace ID continuam fora do escopo da primeira versão.
