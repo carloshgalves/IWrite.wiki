@@ -1,35 +1,71 @@
 # IWrite
 
-O IWrite é uma aplicação para planejamento, organização e escrita de livros, desenvolvida como projeto da disciplina de Desenvolvimento de Sistemas Corporativos da UFPB.
+O IWrite é uma aplicação web para planejamento, organização e escrita de livros. O projeto combina um backend Spring Boot com um frontend Next.js e evoluiu de um editor estruturado de manuscritos para uma plataforma com planejamento narrativo, histórico de cenas, notebook, metas e métricas pessoais de escrita.
 
-## Tecnologias
+## Estado documentado
 
-* Java 21 e Spring Boot
-* PostgreSQL e Flyway
-* Next.js e TypeScript
-* Docker
-* Spring AI
-* API externa de modelo de linguagem compatível com OpenAI
+Este snapshot cobre o projeto até a PR #52, mergeada em 25 de junho de 2026.
 
-## Funcionalidade de IA
+Nesse ponto, o sistema já possuía:
 
-O sistema possui uma funcionalidade opcional de análise de cenas que:
+- livros, seções, capítulos e cenas;
+- editor TipTap com autosave e controle de troca de cena;
+- personagens, locais, itens e planejamento de cenas;
+- outline, storyboard, kanban e seleção de cena por URL;
+- exportação Markdown e DOCX;
+- histórico de versões e restauração segura;
+- notebook por livro;
+- metas diárias e semanais;
+- dashboard do livro e dashboard global do usuário;
+- streaks e progresso de escrita por usuário;
+- fundação multi-tenant e isolamento por tenant;
+- ledger de contagem de palavras com idempotência, fingerprint, locking e rollback;
+- semântica separada entre progresso do manuscrito, progresso pessoal e contribuição registrada.
 
-* analisa o conteúdo da cena sem alterá-lo;
-* retorna resumo, tom, ritmo, pontos fortes, problemas e sugestões;
-* utiliza saída estruturada;
-* trata falhas do provedor de forma segura;
-* mantém o acesso ao modelo isolado atrás de uma interface;
-* não registra manuscritos, prompts, respostas ou credenciais nos logs.
+## Stack principal
 
-## Qualidade
+### Backend
 
-* 359 testes automatizados
-* 90,3% de cobertura de linhas
-* 74,43% de cobertura de branches
-* testes unitários, de integração, autorização e contexto Spring
-* smoke test real com API externa
+- Java 21
+- Spring Boot 3
+- Spring Data JPA / Hibernate
+- PostgreSQL
+- Flyway
+- Maven Wrapper
 
-## Documentação
+### Frontend
 
-Esta Wiki reúne informações sobre arquitetura, configuração, execução, testes e funcionalidades do projeto.
+- Next.js
+- TypeScript
+- Tailwind CSS
+- TanStack Query
+- TipTap
+- Vitest
+
+### Infraestrutura local
+
+- Docker Compose
+- PostgreSQL em container
+- backend e frontend executados separadamente durante o desenvolvimento
+
+## Princípios atuais
+
+- O backend é a fonte de verdade para word count, progresso e autorização.
+- Datas históricas de progresso são preservadas como registradas.
+- Métricas produtivas não devem ser confundidas com alterações líquidas no manuscrito.
+- Recursos de outro tenant devem ser indistinguíveis de recursos inexistentes.
+- Migrations antigas não são editadas; mudanças entram em novas versões Flyway.
+- Mudanças de alto risco são validadas por testes focados, suíte completa, auditoria e review de PR.
+
+## Navegação
+
+- [Roadmap e estado atual](Roadmap.md)
+- [Diário de desenvolvimento](Development-Log.md)
+- [Arquitetura](Architecture.md)
+- [Decisões arquiteturais](Architectural-Decisions.md)
+- [Migrations e evolução do banco](Database-Migrations.md)
+- [Qualidade, testes e processo de revisão](Quality-and-Review.md)
+
+## Limite desta versão
+
+Book ownership explícito, colaboradores, convites e Resend ainda não estavam mergeados no estado documentado. Esses assuntos pertencem às fases C1 e C2.
